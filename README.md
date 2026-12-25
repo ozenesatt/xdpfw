@@ -1,286 +1,140 @@
-# xdpfw — XDP tabanlı ağ trafik izleyici ve firewall
+<p align="center"><img src="docs/assets/cover.svg" alt="XDPFW — Linux XDP/eBPF firewall and traffic observability" width="100%"></p>
 
-Linux kernel'in XDP katmanında çalışan, paketleri ağ yığınına ulaşmadan
-önce işleyen bir trafik izleme ve filtreleme aracı. Paketler `sk_buff`
-yapısı oluşturulmadan, sürücü seviyesinde değerlendirilir.
+<p align="center">
+  Linux çekirdeğinin XDP katmanında IPv4 paket filtreleme ve gerçek zamanlı trafik gözlemleme.
+</p>
+
+<p align="center">
+  <a href="README.en.md">English</a> · <a href="#özellikler">Özellikler</a> · <a href="#mimari">Mimari</a> · <a href="#hızlı-başlangıç">Kurulum</a> · <a href="#performans">Performans</a>
+</p>
+
+## Genel bakış
+
+**XDPFW**, gelen ağ paketlerini Linux'un Express Data Path (XDP) katmanında değerlendiren C/eBPF tabanlı bir güvenlik duvarı ve trafik izleme projesidir. Paketler normal ağ yığınına ilerlemeden önce kurallarla karşılaştırılır; eşleşen paketler düşürülebilir veya geçişine izin verilebilir. Kullanıcı alanındaki libbpf tabanlı CLI, çekirdek map'lerini yönetirken yerel web paneli trafiği görünür kılar.
+
+Bu proje, çekirdek ağ programlama ve ağ güvenliği yöntemlerini incelemek için geliştirilmiş bir **araştırma ve laboratuvar prototipidir**; üretim ortamında kullanılacak eksiksiz bir stateful firewall değildir.
 
 ## Özellikler
 
-**Filtreleme**
-- Kaynak IP / CIDR blacklist (LPM trie, en uzun önek eşleşmesi)
-- Hedef IP / CIDR blacklist
-- Hedef port (TCP / UDP)
-- Port aralığı (`8000-9000`)
-- Bileşik kural (kaynak IP + protokol + hedef port)
-- IP başına hız sınırlama (token bucket)
-- Whitelist modu (varsayılan DROP)
+| Paket filtreleme | Trafik gözlemleme | Operasyon |
+| :--- | :--- | :--- |
+| Kaynak/hedef IPv4 ve CIDR | Paket ve protokol sayaçları | C + libbpf CLI (TR/EN) |
+| TCP/UDP hedef port ve port aralığı | Düşürme sebebi ve canlı olay akışı | BPF map pinning |
+| IP + protokol + port bileşik kuralı | Top talkers ve kural eşleşmeleri | Kural dosyası yükleme |
+| IP başına token bucket | 60 saniyelik trafik grafiği | systemd ve JSON Lines log |
+| Blacklist / whitelist | Yerel, salt okunur web paneli | logrotate yapılandırması |
 
-**İzleme**
-- Protokol bazlı paket sayımı ve drop sebebi ayrımı
-- Canlı drop olay akışı (ring buffer)
-- En çok paket gönderen kaynaklar (top talkers)
-- Web paneli: sayaç kartları, 60 saniyelik pps grafiği, protokol
-  dağılımı, kural tablosu, canlı olay akışı
+## Canlı izleme paneli
 
-**Operasyon**
-- systemd servisi, boot'ta otomatik başlatma
-- JSON Lines log (`/var/log/xdpfw/events.jsonl`), logrotate
-- Dosya tabanlı kural tanımı ve çalışma anında yeniden yükleme
-- Türkçe ve İngilizce komut adları
+<p align="center"><img src="docs/assets/panel-overview.svg" alt="XDPFW'nin mevcut web panelinin bileşen şeması: sayaçlar, paket grafiği, protokol dağılımı, kural ve kaynak tabloları ile drop olayları" width="100%"></p>
 
-## Gereksinimler
+*Mevcut panelin bileşenlerini açıklayan şematik görsel; ekran görüntüsü, gerçek trafik veya benchmark kaydı değildir.*
 
-- Linux kernel 5.15+ (BTF açık: `CONFIG_DEBUG_INFO_BTF=y`)
-- clang 12+, libbpf 1.0+, bpftool
-
-Kali / Debian:
-
-```bash
-sudo apt install -y clang llvm libbpf-dev libelf-dev zlib1g-dev \
-                    bpftool gcc make iproute2 ethtool
-```
-
-Ubuntu'da `bpftool` ayrı paket değildir, `linux-tools-$(uname -r)` içinden gelir.
-
-BTF kontrolü:
-
-```bash
-ls /sys/kernel/btf/vmlinux
-```
-
-## Derleme
-
-```bash
-make
-```
-
-Zincir: `vmlinux.h` üretilir → BPF programı bytecode'a derlenir →
-skeleton üretilir → kullanıcı alanı programı linklenir.
-
-## Kullanım
-
-```bash
-sudo make install                     # /usr/sbin/xdpfw + systemd birimi
-
-sudo xdpfw basla veth0                # programı bağla, map'leri pinle
-sudo xdpfw yenile /etc/xdpfw/rules.conf
-```
-
-**Kural komutları**
-
-```bash
-sudo xdpfw engelle 10.0.0.0/8              # kaynak IP / CIDR
-sudo xdpfw engelle-hedef 192.168.1.10      # hedef IP
-sudo xdpfw engelle-port tcp 22             # hedef port
-sudo xdpfw engelle-aralik tcp 8000 9000    # port aralığı
-sudo xdpfw engelle-akis 10.0.0.5 tcp 22    # bileşik kural
-sudo xdpfw hiz-sinir 10.0.0.0/8 1000 2000  # 1000 pkt/sn, burst 2000
-sudo xdpfw mod whitelist                   # mod değiştir
-sudo xdpfw izin 10.0.0.5                   # whitelist modunda izin ver
-```
-
-Her komutun `kaldir-` öneki ile karşılığı vardır (`kaldir`, `kaldir-hedef`,
-`kaldir-port`, `kaldir-aralik`, `kaldir-akis`, `sinir-kaldir`).
-
-**İzleme komutları**
-
-```bash
-sudo xdpfw durum                      # canlı sayaç tablosu
-sudo xdpfw kurallar                   # kurallar ve eşleşme sayıları
-sudo xdpfw kayit                      # canlı drop olay akışı
-sudo xdpfw zirve 10                   # en çok paket gönderenler
-sudo xdpfw panel                      # web paneli (localhost:8080)
-```
-
-**Servis olarak**
-
-```bash
-sudo systemctl enable --now xdpfw
-sudo systemctl status xdpfw
-sudo journalctl -u xdpfw -f
-sudo tail -f /var/log/xdpfw/events.jsonl | jq
-```
-
-Arayüz adı `/etc/xdpfw/xdpfw.env` içinden ayarlanır.
-
-**Kaldırma**
-
-```bash
-sudo xdpfw durdur veth0
-sudo rm -rf /sys/fs/bpf/xdpfw
-```
-
-Tüm komutların İngilizce karşılığı da çalışır (`load`, `unload`, `stats`,
-`list`, `log`, `top`, `serve`, `reload`, `block-ip`, `block-port`, ...).
-
-## Demo
-
-```bash
-make
-sudo ./scripts/demo.sh
-```
-
-İzole test ortamı kurar, kuralları yükler, üç farklı senaryoda trafik
-üretir (engellenen IP / geçen IP / engellenen port), sonuçları gösterir
-ve temizler.
-
-## Kural dosyası
-`reload` önce map'i temizler, sonra dosyayı yükler. Dosyadan silinen bir
-kural map'te kalmaz — dosya, gerçek durumun tek kaynağıdır.
-
-Kural kaynağı, kuralı uygulayan koddan bağımsızdır. Tehdit istihbaratı
-beslemesi eklemek BPF programında değişiklik gerektirmez:
-
-```bash
-curl -s <feed-url> | grep -E '^[0-9]' | sed 's/^/block ip /' > feed.conf
-sudo ./xdpfw reload feed.conf
-```
-
-
-## Çalışma modları
-
-| Mod | `blocked_ips` anlamı | Eşleşme var | Eşleşme yok |
-|---|---|---|---|
-| `blacklist` (varsayılan) | yasak listesi | DROP | geçer |
-| `whitelist` | izin listesi | geçer | DROP |
-
-Aynı map iki modda farklı anlam taşır; ikisi aynı anda kullanılmadığı için
-ayrı bir izin listesi tutulmaz. Port kuralları yalnızca blacklist modunda
-işletilir.
-
-ARP ve IPv4 dışı trafik whitelist modunda da geçer. Aksi hâlde adres
-çözümlemesi çalışmaz ve izin verilmiş kaynaklar dahil hiçbir makine
-haberleşemez — kural kendini kilitler.
-
-Whitelist yaklaşımı bilinmeyen tehdide karşı da koruma sağlar (listede
-olmayan her şey düşer), ancak tüm meşru trafiğin önceden tanımlanmasını
-gerektirir. Endüstriyel kontrol sistemleri ve kritik ağlarda tercih edilir.
+Panel, varsayılan olarak yalnızca `127.0.0.1:8080` adresinde çalışır. C HTTP sunucusu çekirdek map'lerinden sayaçları okur; düşürme olaylarını Server-Sent Events (SSE) ile yayınlar. Kurallar panelden değil CLI üzerinden yönetilir.
 
 ## Mimari
 
-BPF programı her pakette Ethernet ve IPv4 başlıklarını ayrıştırır, kaynak
-IP'yi CIDR blacklist'te arar, protokolü tespit edip hedef portu port
-blacklist'te arar. Eşleşme varsa paket düşürülür ve ring buffer'a bir olay
-yazılır.
+<p align="center"><img src="docs/assets/architecture.svg" alt="NIC ingress, XDP IPv4 filtreleme, PASS/DROP, BPF map ve ring buffer, libbpf CLI ve yerel panel veri akışı" width="100%"></p>
 
+| Katman | Teknoloji | Görev |
+| :--- | :--- | :--- |
+| Kernel | XDP / eBPF, C | Paket ayrıştırma, kuralları değerlendirme, PASS/DROP |
+| Veri | BPF maps, ring buffer | Filtre kuralları, sayaçlar, olaylar, top talkers |
+| User space | C, libbpf, bpftool | Program yükleme, pinning, kural ve sayaç yönetimi |
+| İzleme | HTML, CSS, JavaScript, SSE | Yerel web paneli |
+| Operasyon | Make, systemd, logrotate | Derleme, servis, kalıcı log |
+
+Detaylar: [Mimari ve tasarım kararları](docs/mimari.md).
+
+## Hızlı başlangıç
+
+> [!WARNING]
+> Yalnızca yetkili olduğunuz, izole ve gerektiğinde silinebilen bir **Linux test VM'sinde** deneyin. Mevcut XDP programları ve firewall kuralları olan bir sistemde deneme yapmayın. Whitelist yanlış yapılandırılırsa IPv4 erişimi kesilebilir.
+
+**Gereksinimler:** Linux (hedef: kernel 5.15+, BTF), clang/LLVM, libbpf 1.0+, bpftool, GCC veya uyumlu C derleyici. Kernel ve sürücü desteği değişebilir; tüm sürümlerde bağımsız uyumluluk testi yapılmamıştır.
+
+Debian/Kali test VM'sinde:
+
+```bash
+sudo apt install clang llvm libbpf-dev libelf-dev zlib1g-dev \
+  bpftool gcc make iproute2 ethtool iputils-ping
+git clone https://github.com/ozenesatt/xdpfw.git
+cd xdpfw
+ls /sys/kernel/btf/vmlinux
+make
 ```
-NIC surucusu --> XDP programi --> XDP_PASS --> kernel ag yigini
-                      |
-                      +--> XDP_DROP
-                      |
-                      v
-    stats / blocked_ips / blocked_ports / talkers / events
-                      |
-                      v
-            bpffs (/sys/fs/bpf/xdpfw)
-                      |
-                      v
-            kullanici alani CLI
+
+Ubuntu gibi dağıtımlarda bpftool paketi ve sürümü farklılık gösterebilir. Derleme, kernel BTF'den `vmlinux.h`, BPF nesnesi, libbpf skeleton ve panel başlığı üretir.
+
+### İzole test akışı
+
+Bu isimlerin (`xdptest`, `veth0`, `veth1`) ve `/sys/fs/bpf/xdpfw` pin alanının başka bir iş tarafından kullanılmadığını önceden kontrol edin.
+
+```bash
+sudo ./scripts/testenv.sh up
+sudo ./xdpfw load veth0
+sudo ./xdpfw block-ip 10.10.0.2
+sudo ./xdpfw list
+sudo ./xdpfw stats
 ```
-### Map tipleri ve seçim gerekçeleri
 
-| Map | Tip | Gerekçe |
-|---|---|---|
-| `stats` | PERCPU_ARRAY | Her CPU kendi kopyasını artırır, kilit gerekmez |
-| `blocked_ips` | LPM_TRIE | En uzun önek eşleşmesi; `/8` için tek kayıt |
-| `blocked_dsts` | LPM_TRIE | Hedef IP, aynı gerekçe |
-| `blocked_ports` | HASH | Sabit anahtar kümesi, tam eşleşme yeterli |
-| `blocked_flows` | HASH | `{IP, proto, port}` üçlüsü, tam eşleşme |
-| `port_ranges` | ARRAY | Aralık hash'lenemez; 16 slot üzerinde döngü |
-| `rate_limits` | LPM_TRIE | CIDR bazlı limit tanımı |
-| `buckets` | LRU_HASH | IP başına kova; anahtar kümesi sınırsız |
-| `talkers` | LRU_HASH | Sınırsız anahtar, taşmayı kernel yönetir |
-| `events` | RINGBUF | Kernel→userspace olay akışı, sıralama korunur |
-| `fw_config` | ARRAY | Çalışma anında değişebilen ayar (mod) |
+Ayrı terminalde:
 
-### Kural değerlendirme sırası
+```bash
+sudo ./xdpfw serve
+```
 
-Spesifikten genele:
+Tarayıcıdan [http://127.0.0.1:8080](http://127.0.0.1:8080) adresini açın. Paneli ve sayaç ekranını Ctrl+C ile kapattıktan sonra:
 
-1. Kaynak IP / CIDR
-2. Hız sınırı (token bucket)
-3. Hedef IP / CIDR
-4. Bileşik kural (IP + proto + port)
-5. Port aralığı
-6. Hedef port
+```bash
+sudo ./xdpfw unload veth0
+sudo ./scripts/testenv.sh down
+```
 
-Bir kural eşleşince paket düşer, sonraki kontroller çalışmaz.
-
-## Dosya yapısı
-
-| Dosya | Açıklama |
-|---|---|
-| `src/xdpfw.bpf.c` | Kernel'de çalışan XDP programı |
-| `src/xdpfw.c` | Yükleyici ve CLI |
-| `src/xdpfw.h` | BPF ve kullanıcı alanının paylaştığı tipler |
-| `src/vmlinux.h` | bpftool'un ürettiği kernel tipleri (git'te tutulmaz) |
-| `src/xdpfw.skel.h` | bpftool'un ürettiği skeleton (git'te tutulmaz) |
-| `rules.conf` | Kural dosyası |
-| `scripts/testenv.sh` | veth + netns izole test ortamı |
-| `scripts/demo.sh` | Uçtan uca demo |
-| `scripts/bench.sh` | Yük testi ve pps ölçümü |
-| `scripts/compare.sh` | iptables / nftables / XDP karşılaştırması |
-| `docs/olcum.md` | Performans ölçüm sonuçları |
-| `docs/gunluk.md` | Geliştirme günlüğü |
+Pinlenmiş map'ler kalır; yalnızca başka bir XDPFW örneği kullanmıyorsa bu alana ait map'leri temizleyin. Detaylı komutlar, servis, kural dosyası, test ve geri alma: [Kullanım ve güvenli laboratuvar kılavuzu](docs/kullanim.md).
 
 ## Performans
 
-Ayrıntılar ve ölçüm sınırları için `docs/olcum.md`.
+<p align="center"><img src="docs/assets/benchmark.svg" alt="Gün 11 native XDP ölçümleri: PASS 289035 pps, DROP 454610 pps; Gün 26: kuralsız PASS 272888, 8 eşleşmeyen kural PASS 286933, ilk kuralda DROP 414985 pps" width="100%"></p>
 
-| Yapılandırma | pps |
-|---|---|
-| Kural yok | 272.888 |
-| 8 kural yüklü, hiçbiri eşleşmiyor | 286.933 |
-| İlk kuralda DROP | 414.985 |
+| Ölçüm | PASS | DROP | Gözlenen fark |
+| :--- | ---: | ---: | ---: |
+| Gün 11 | 289.035 pps | 454.610 pps | yaklaşık %57 daha yüksek pps |
+| Gün 26 (kuralsız PASS) | 272.888 pps | 414.985 pps | yaklaşık %52 daha yüksek pps |
 
-İki bulgu:
+**Ölçüm koşulları:** Kali Linux, VirtualBox, 4 vCPU ve sanal veth çifti; aynı laboratuvar ortamında yapılan önceki deneyler. Bunlar fiziksel NIC, üretim ağı veya bağımsız tekrar sonuçları değildir. DROP/PASS kıyaslaması, paket düşürüldüğünde normal ağ yığınına devam etmenin maliyetini de kapsar. Netfilter karşılaştırması, ham tekrarlar ve yöntemin sınırlamaları: [Performans raporu](docs/olcum.md).
 
-**Kural sayısı işlem hızını etkilemiyor.** Sekiz kural yüklüyken ve her
-paket tüm kontrollerden geçerken ölçülen değer, kuralsız duruma göre
-ölçüm gürültüsü kadar fark gösterdi. BPF map aramaları düşük maliyetli.
+## Depo yapısı
 
-**Paketi düşürmek geçirmekten %52 hızlı.** `XDP_PASS` durumunda paket
-kernel ağ yığınına devam eder: `sk_buff` ayrılır, protokol katmanları
-işlenir, soket aranır. `XDP_DROP`'ta bu maliyetler ödenmez.
-
-Ölçümler sanal arayüz (veth) üzerinde, VirtualBox içinde yapılmıştır;
-mutlak değerler değil aynı ortamdaki göreli karşılaştırma anlamlıdır.
-
-## Hata ayıklama
-
-```bash
-XDPFW_DEBUG=1 sudo ./xdpfw load veth0    # verifier logu
-sudo bpftool net show                    # hangi arayüzde ne bağlı
-sudo bpftool prog show                   # yüklü programlar
-sudo bpftool map dump name stats         # map'in ham içeriği
+```text
+xdpfw/
+├── src/             # XDP programı, CLI, C HTTP sunucusu, panel
+├── scripts/         # İzole ağ ortamı ve test araçları
+├── docs/            # Mimari, kullanım, ölçüm ve geliştirme günlüğü
+├── rules.conf       # Örnek IP/port kuralları
+├── xdpfw.env        # Servis arayüz yapılandırması
+├── xdpfw.service    # systemd birimi
+├── xdpfw.logrotate  # Log rotasyonu
+└── Makefile
 ```
 
-## Bilinen sınırlar
+| Doküman | İçerik |
+| :--- | :--- |
+| [Mimari](docs/mimari.md) | BPF map seçimi, paket akışı, sınırlamalar |
+| [Kullanım](docs/kullanim.md) | Kural komutları, servis ve güvenli laboratuvar |
+| [Ölçümler](docs/olcum.md) | Ham sonuçlar ve metodoloji |
+| [Geliştirme günlüğü](docs/gunluk.md) | Projenin tarihsel geliştirme notları |
+| [Katkı rehberi](CONTRIBUTING.md) | Değişiklikler, test beklentileri |
+| [Güvenlik](SECURITY.md) | Riskler ve sorumlu bildirim |
 
-- Yalnızca IPv4 desteklenir
-- Yalnızca gelen (ingress) trafik işlenir; giden trafik için TC hook gerekir
-- Bağlantı durumu takibi yoktur (stateless); iptables'ın
-  `ESTABLISHED,RELATED` karşılığı bulunmaz
-- Bileşik kuralda kaynak IP tam adres olmalıdır (`/32`); hash map önek
-  eşleşmesi yapamaz, LPM trie de port bilgisi taşıyamaz
-- Port aralığı en fazla 16 tanedir (`MAX_RANGES`), dizi üzerinde döngü
-  derleme zamanında açıldığı için sabit
-- Hız sınırlamada kova güncellemesi tam atomik değildir; yarış durumunda
-  birkaç paket sınırın üzerinde geçebilir
-- `talkers` ve `buckets` map'leri LRU'dur; sayımlar yaklaşıktır, map
-  dolduğunda eski kayıtlar düşer. İzleme için uygun, muhasebe için değil
-- Bir arayüze aynı anda tek XDP programı bağlanabilir (`libxdp` dispatcher
-  kullanılmıyor); ikinci yükleme `-EBUSY` verir
-- IP fragmentasyonu dikkate alınmaz
-- Web paneli salt okunurdur ve yalnızca `127.0.0.1`'e bağlanır
+## Sınırlar ve yol haritası
 
-## Yol haritası
+Bugünkü kapsam: IPv4 ingress, stateless filtreleme, en fazla 16 port aralığı; IPv6 ve egress filtreleme yok. Web paneli salt okunur; kapsamlı erişim kontrolü veya üretim güvenlik denetimi bulunmaz. Ring buffer olayları eksiksiz denetim kaydı olarak kabul edilmemelidir. BPF map kapasitesi ve rate limit yarış durumları ayrıntılı olarak [mimaride](docs/mimari.md) açıklanmıştır.
 
-- IPv6 desteği
-- TC hook ile giden (egress) trafik kontrolü
-- Bağlantı durumu takibi
-- SYN flood tespiti (TCP bayrak analizi)
-- Kural TTL'i (süreli engelleme)
-- Geolocation tabanlı filtreleme
-- Tehdit istihbaratı beslemesi entegrasyonu
-- `libxdp` ile çoklu program desteği
+**Sonraki hedefler:** IPv6, TC egress, bağlantı durumu takibi, TCP SYN tespiti, süreli kurallar, tehdit istihbaratı entegrasyonu, libxdp dispatcher.
+
+## Geliştirici ve lisans durumu
+
+**Esat Özen** — [GitHub](https://github.com/ozenesatt)
+
+Kaynak dosyalarında mevcut SPDX lisans bildirimleri korunmuştur. Depo kökünde kapsamı tanımlayan ayrı bir LICENSE dosyası bulunmadığından burada yeni bir depo geneli lisans beyanı yapılmamaktadır.
