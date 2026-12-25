@@ -5,14 +5,12 @@
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a> · <a href="#özellikler">Özellikler</a> · <a href="#mimari">Mimari</a> · <a href="#hızlı-başlangıç">Kurulum</a> · <a href="#performans">Performans</a>
+  <a href="README.en.md">English</a> · <a href="#özellikler">Özellikler</a> · <a href="#mimari">Mimari</a> · <a href="#çevrimdışı-panel-önizlemesi">Panel önizleme</a> · <a href="#hızlı-başlangıç">Kurulum</a> · <a href="#performans">Performans</a> · <a href="docs/README.md">Dokümantasyon</a>
 </p>
 
 ## Genel bakış
 
 **XDPFW**, gelen ağ paketlerini Linux'un Express Data Path (XDP) katmanında değerlendiren C/eBPF tabanlı bir güvenlik duvarı ve trafik izleme projesidir. Paketler normal ağ yığınına ilerlemeden önce kurallarla karşılaştırılır; eşleşen paketler düşürülebilir veya geçişine izin verilebilir. Kullanıcı alanındaki libbpf tabanlı CLI, çekirdek map'lerini yönetirken yerel web paneli trafiği görünür kılar.
-
-**Proje bağlamı:** Eylül 2026 · Hyundai Assan BT birimindeki staj çalışması kapsamında geliştirilmiştir. Bu depo kişisel portföy ve laboratuvar kaynaklarını sunar; resmî bir Hyundai ürünü veya üretim ortamı kurulumu iddiası taşımaz.
 
 Bu proje, çekirdek ağ programlama ve ağ güvenliği yöntemlerini incelemek için geliştirilmiş bir **araştırma ve laboratuvar prototipidir**; üretim ortamında kullanılacak eksiksiz bir stateful firewall değildir.
 
@@ -47,6 +45,20 @@ Panel, varsayılan olarak yalnızca `127.0.0.1:8080` adresinde çalışır. C HT
 | Operasyon | Make, systemd, logrotate | Derleme, servis, kalıcı log |
 
 Detaylar: [Mimari ve tasarım kararları](docs/mimari.md).
+
+## Çevrimdışı panel önizlemesi
+
+Linux, root yetkisi veya ağ kurulumu olmadan mevcut web arayüzünü inceleyebilirsiniz. Python 3 ile, kaynak HTML'den tek başına açılabilen bir önizleme oluşturulur:
+
+```bash
+git clone https://github.com/ozenesatt/xdpfw.git
+cd xdpfw
+python3 scripts/preview_panel.py
+```
+
+Oluşturulan `xdpfw-panel-preview.html` dosyasını tarayıcıda açın. Sayaçları, grafikleri, kaynak IP listesini ve olay akışını örnek verilerle inceleyin. Bu önizleme **gerçek ağ trafiğini okumaz, XDP programını yüklemez ve hiçbir ağ kuralını değiştirmez**. Windows'ta Python 3 kuruluysa `py -3 scripts/preview_panel.py` kullanılabilir.
+
+Gerçek uygulama için aşağıdaki Linux laboratuvar kurulumunu izleyin. [Panel ve API rehberi](docs/panel.md) · [Doğrulama planı](docs/test.md)
 
 ## Hızlı başlangıç
 
@@ -122,6 +134,9 @@ xdpfw/
 
 | Doküman | İçerik |
 | :--- | :--- |
+| [Dokümantasyon merkezi](docs/README.md) | Tüm teknik belgeler ve okuma sırası |
+| [Panel ve API](docs/panel.md) | Sayaçlar, JSON, SSE ve çevrimdışı önizleme |
+| [Doğrulama planı](docs/test.md) | Test senaryoları ve kabul ölçütleri |
 | [Mimari](docs/mimari.md) | BPF map seçimi, paket akışı, sınırlamalar |
 | [Kullanım](docs/kullanim.md) | Kural komutları, servis ve güvenli laboratuvar |
 | [Ölçümler](docs/olcum.md) | Ham sonuçlar ve metodoloji |

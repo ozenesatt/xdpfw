@@ -3,3 +3,7 @@ src/*.skel.h
 src/*.o
 xdpfw
 src/panel.h
+
+# Generated offline preview and Python caches
+xdpfw-panel-preview.html
+__pycache__/

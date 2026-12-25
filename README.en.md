@@ -1,12 +1,10 @@
 <p align="center"><img src="docs/assets/cover.svg" alt="XDPFW — Linux XDP/eBPF firewall and traffic observability" width="100%"></p>
 
-<p align="center"><a href="README.md">Türkçe</a> · <a href="#overview">Overview</a> · <a href="#quick-start">Quick start</a> · <a href="#performance">Performance</a></p>
+<p align="center"><a href="README.md">Türkçe</a> · <a href="#overview">Overview</a> · <a href="#offline-panel-preview">Panel preview</a> · <a href="#quick-start">Quick start</a> · <a href="#performance">Performance</a> · <a href="docs/README.md">Documentation</a></p>
 
 ## Overview
 
 **XDPFW** is a C/eBPF research project for ingress IPv4 packet filtering and network observability at Linux's Express Data Path (XDP). It evaluates packets before they proceed through the ordinary networking stack. A libbpf-based CLI manages pinned BPF maps, while a local, read-only web panel displays counters, rules, top talkers and drop events.
-
-**Project context:** September 2026 · Developed during an IT internship at Hyundai Assan. This repository presents personal portfolio and laboratory resources; it does not claim to be an official Hyundai product or a production deployment.
 
 This is a **lab prototype**, not a production-ready stateful firewall or a certified DDoS defense.
 
@@ -24,9 +22,23 @@ This is a **lab prototype**, not a production-ready stateful firewall or a certi
 
 The kernel program evaluates the applicable policy and returns XDP_PASS or XDP_DROP. Userspace manages pinned maps and consumes drop events. In whitelist mode, non-listed IPv4 sources are dropped; ARP and non-IPv4 frames pass. Rate, destination and port filters operate in blacklist mode.
 
-<img src="docs/assets/panel-overview.svg" alt="Internship presentation dashboard reconstructed with synthetic example data" width="100%">
+<img src="docs/assets/panel-overview.svg" alt="Illustrative dashboard reconstructed with synthetic example data" width="100%">
 
 *Illustrative reconstruction of the presentation interface. Addresses and counters are synthetic examples; no internal network traffic data is used. The current repository's runtime panel is visually different from the presentation design.*
+
+## Offline panel preview
+
+Explore the existing web interface without Linux, root privileges or network configuration. With Python 3:
+
+```bash
+git clone https://github.com/ozenesatt/xdpfw.git
+cd xdpfw
+python3 scripts/preview_panel.py
+```
+
+Open the generated `xdpfw-panel-preview.html` in a browser. The existing panel HTML is reused with explicitly synthetic counters and event records. It does not read network traffic, load eBPF or modify firewall rules. On Windows, use `py -3 scripts/preview_panel.py` if Python 3 is installed.
+
+For the real application, follow the Linux lab setup below. [Panel and API](docs/panel.md) · [Validation plan](docs/test.md)
 
 ## Quick start
 
@@ -84,6 +96,7 @@ Historical measurements used a Kali Linux VirtualBox VM (4 vCPU) with a virtual 
 - [Kernel program](src/xdpfw.bpf.c) and [shared types](src/xdpfw.h)
 - [CLI](src/xdpfw.c), [HTTP/SSE server](src/serve.c), [panel](src/panel.html)
 - [Lab scripts](scripts/)
+- [Documentation index](docs/README.md), [panel/API](docs/panel.md), [validation plan](docs/test.md)
 - [Architecture](docs/mimari.md), [operations](docs/kullanim.md), [measurements](docs/olcum.md), [development log](docs/gunluk.md)
 - [Contribution guide](CONTRIBUTING.md) and [security guidance](SECURITY.md)
 
