@@ -12,6 +12,8 @@
 
 **XDPFW**, gelen ağ paketlerini Linux'un Express Data Path (XDP) katmanında değerlendiren C/eBPF tabanlı bir güvenlik duvarı ve trafik izleme projesidir. Paketler normal ağ yığınına ilerlemeden önce kurallarla karşılaştırılır; eşleşen paketler düşürülebilir veya geçişine izin verilebilir. Kullanıcı alanındaki libbpf tabanlı CLI, çekirdek map'lerini yönetirken yerel web paneli trafiği görünür kılar.
 
+**Proje bağlamı:** Eylül 2026 · Hyundai Assan BT birimindeki staj çalışması kapsamında geliştirilmiştir. Bu depo kişisel portföy ve laboratuvar kaynaklarını sunar; resmî bir Hyundai ürünü veya üretim ortamı kurulumu iddiası taşımaz.
+
 Bu proje, çekirdek ağ programlama ve ağ güvenliği yöntemlerini incelemek için geliştirilmiş bir **araştırma ve laboratuvar prototipidir**; üretim ortamında kullanılacak eksiksiz bir stateful firewall değildir.
 
 ## Özellikler
@@ -24,11 +26,11 @@ Bu proje, çekirdek ağ programlama ve ağ güvenliği yöntemlerini incelemek i
 | IP başına token bucket | 60 saniyelik trafik grafiği | systemd ve JSON Lines log |
 | Blacklist / whitelist | Yerel, salt okunur web paneli | logrotate yapılandırması |
 
-## Canlı izleme paneli
+## Trafik izleme paneli
 
-<p align="center"><img src="docs/assets/panel-overview.svg" alt="XDPFW'nin mevcut web panelinin bileşen şeması: sayaçlar, paket grafiği, protokol dağılımı, kural ve kaynak tabloları ile drop olayları" width="100%"></p>
+<p align="center"><img src="docs/assets/panel-overview.svg" alt="XDPFW sunumundaki arayüz tasarımının anonim temsili: sayaçlar, trafik grafiği, protokol dağılımı, kural ve kaynak tabloları ile drop olayları" width="100%"></p>
 
-*Mevcut panelin bileşenlerini açıklayan şematik görsel; ekran görüntüsü, gerçek trafik veya benchmark kaydı değildir.*
+*Sunumdaki arayüz tasarımının temsili yeniden çizimi. Adresler ve sayaçlar sentetik örneklerdir; kurum içi trafik verisi kullanılmamıştır. Depodaki mevcut panel, sunum tasarımından görsel olarak farklıdır.*
 
 Panel, varsayılan olarak yalnızca `127.0.0.1:8080` adresinde çalışır. C HTTP sunucusu çekirdek map'lerinden sayaçları okur; düşürme olaylarını Server-Sent Events (SSE) ile yayınlar. Kurallar panelden değil CLI üzerinden yönetilir.
 

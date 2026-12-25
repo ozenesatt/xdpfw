@@ -6,6 +6,8 @@
 
 **XDPFW** is a C/eBPF research project for ingress IPv4 packet filtering and network observability at Linux's Express Data Path (XDP). It evaluates packets before they proceed through the ordinary networking stack. A libbpf-based CLI manages pinned BPF maps, while a local, read-only web panel displays counters, rules, top talkers and drop events.
 
+**Project context:** September 2026 · Developed during an IT internship at Hyundai Assan. This repository presents personal portfolio and laboratory resources; it does not claim to be an official Hyundai product or a production deployment.
+
 This is a **lab prototype**, not a production-ready stateful firewall or a certified DDoS defense.
 
 | Filtering | Observability | Operations |
@@ -22,9 +24,9 @@ This is a **lab prototype**, not a production-ready stateful firewall or a certi
 
 The kernel program evaluates the applicable policy and returns XDP_PASS or XDP_DROP. Userspace manages pinned maps and consumes drop events. In whitelist mode, non-listed IPv4 sources are dropped; ARP and non-IPv4 frames pass. Rate, destination and port filters operate in blacklist mode.
 
-<img src="docs/assets/panel-overview.svg" alt="Schematic representation of the existing web panel components" width="100%">
+<img src="docs/assets/panel-overview.svg" alt="Internship presentation dashboard reconstructed with synthetic example data" width="100%">
 
-*Schematic representation of the existing interface, not a screenshot or measured network traffic.*
+*Illustrative reconstruction of the presentation interface. Addresses and counters are synthetic examples; no internal network traffic data is used. The current repository's runtime panel is visually different from the presentation design.*
 
 ## Quick start
 
