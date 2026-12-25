@@ -1,5 +1,9 @@
 # Performans Ölçümleri
 
+[← Ana sayfa](../README.md) · [Mimari](mimari.md)
+
+> Önceden kaydedilmiş laboratuvar sonuçlarıdır; bu dokümantasyon güncellemesinde yeniden ölçüm yapılmamıştır. Ham sonuçlar değiştirilmemiştir.
+
 ## Ortam
 - Kali Linux, kernel 7.0.12+kali-amd64
 - VirtualBox VM, 4 vCPU
@@ -32,13 +36,13 @@ kadar az etkilenir.
 **2. Ölçüm tekrarlanabilir**
 
 Native PASS ölçümlerinde sapma %2'nin altında (286.729–291.751).
-VM ortamına rağmen metot güvenilir.
+Bu üç tekrarın kendi içindeki yakınlığı gösterir; fiziksel donanım genellemesi veya bağımsız doğrulama değildir.
 
 **3. Generic mod native'den hızlı çıktı (veth üzerinde)**
 
 Beklenenin tersi bir sonuç. Sebebi test ortamı: veth fiziksel bir NIC
 değil, native XDP bu arayüzde NAPI yolundan ek maliyet çıkarıyor.
-Fiziksel bir ağ kartında native modun avantajlı olması beklenir.
+Fiziksel NIC üzerinde native modun avantajlı olması beklenebilir, ancak burada ölçülmemiştir.
 
 ## Ölçümün sınırları
 
@@ -77,16 +81,17 @@ Filtresiz durumda paket UDP soket tablosuna kadar ilerler, dinleyen
 bulunamadığı için ICMP port unreachable üretilir. XDP'de paket sürücü
 seviyesinde sonlandığı için bu maliyetlerin hiçbiri ödenmez.
 
-**2. Sıralama tutarlı: XDP < nftables < iptables < filtresiz**
+**2. Ortalama sıralama: XDP < nftables < iptables < filtresiz**
 
-Üç tekrarın hepsinde aynı sıralama gözlendi. Bu, paketin ne kadar erken
-sonlandırıldığıyla doğrudan orantılı: XDP sürücü seviyesinde, netfilter
-tabanlı çözümler ise sk_buff yapısı oluşturulduktan sonra devreye girer.
+Ortalamalar bu sırayı gösterse de ikinci tekrarda iptables (178), XDP (187)
+ve nftables (193) sırası farklıdır. Bu nedenle tek tek tüm turların aynı
+sırayı verdiği iddia edilemez. XDP paketleri erken sonlandırabilir; gözlenen
+farkların büyüklüğü bu sanal laboratuvarda kesinleştirilemez.
 
-**3. Farkların büyüklüğü bu ortamda ölçülemez**
+**3. Farkların büyüklüğü bu ortamda kesinleştirilemez**
 
 Filtreleme yaklaşımları arasındaki fark %13 civarında, ancak tur içi sapma
-%10'a ulaşıyor. Sıralama anlamlı, oranlar değil.
+%10'a ulaşıyor. Ortalama sıralaması gözlemdir; evrensel bir üstünlük veya anlamlılık testi değildir.
 
 ## Ölçümün sınırları
 
@@ -119,7 +124,7 @@ token bucket), hedef IP (LPM trie), bileşik kural (hash), port aralığı
 
 ## Bulgular
 
-**1. Kural sayısı pps'i etkilemedi**
+**1. Sekiz eşleşmeyen kuralın etkisi bu deneyde belirginleşmedi**
 
 8 kural yüklüyken ve hiçbiri gelen trafiğe uymazken — yani her paket
 tüm kontrollerden geçip XDP_PASS alırken — ölçülen değer kuralsız
@@ -133,7 +138,7 @@ fazla 32 adım, port aralığı döngüsü derleme zamanında açılmış 16 tur
 İlk kuralda düşürülen paket 414.985 pps ile işlendi. Gün 11'deki
 ölçümle (%57) tutarlı.
 
-**3. 26 günlük kod eklemesinin toplam maliyeti ihmal edilebilir**
+**3. Gün 11 ile Gün 26 PASS ölçümleri arasında yaklaşık %6 fark**
 
 Gün 11 (tek kural kontrolü): 289.035 pps
 Gün 26 (yedi kural kontrolü + ring buffer + top talkers): 272.888 pps
@@ -147,3 +152,4 @@ kural dosyasındaki 10.10.0.2/32 kuralı yük üretecinin kaynak adresiyle
 eşleşiyordu, yani paketler ilk kuralda düşüyordu — "kurallı PASS" değil
 "DROP" ölçülmüştü. Kurallar yük üretecinin adresine dokunmayacak
 şekilde seçilerek ölçüm tekrarlandı.
+
